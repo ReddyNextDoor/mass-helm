@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mass Calculator</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 2rem; color: #111; }
+    h1 { margin-bottom: 0.5rem; }
+    .card { max-width: 640px; border: 1px solid #e5e7eb; border-radius: 12px; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    label { display: block; font-weight: 600; margin-top: 1rem; }
+    input, select { width: 100%; padding: 0.5rem 0.75rem; margin-top: 0.25rem; border: 1px solid #d1d5db; border-radius: 8px; }
+    button { margin-top: 1rem; background: #2563eb; color: white; border: 0; padding: 0.6rem 0.9rem; border-radius: 8px; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .result { margin-top: 1rem; font-size: 1.1rem; font-weight: 600; }
+    .muted { color: #6b7280; font-size: 0.9rem; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  </style>
+  <script>
+    async function calculateMass() {
+      const material = document.getElementById('material').value;
+      const shape = document.getElementById('shape').value;
+      const dimension = document.getElementById('dimension').value.trim();
+      const resultEl = document.getElementById('result');
+      const errorEl = document.getElementById('error');
+
+      resultEl.textContent = '';
+      errorEl.textContent = '';
+
+      if (!dimension || isNaN(Number(dimension))) {
+        errorEl.textContent = 'Please enter a valid numeric dimension value.';
+        return;
+      }
+
+      let path = '';
+      if (material === 'aluminium' && shape === 'sphere') path = '/aluminium/sphere';
+      if (material === 'iron' && shape === 'cube') path = '/iron/cube';
+      if (!path) {
+        errorEl.textContent = 'Unsupported combination. Try Aluminium+Sphere or Iron+Cube.';
+        return;
+      }
+
+      try {
+        const url = `${path}?dimension=${encodeURIComponent(dimension)}`;
+        const res = await fetch(url);
+        if (!res.ok) {
+          throw new Error(`Request failed with status ${res.status}`);
+        }
+        const text = await res.text();
+        resultEl.textContent = `Mass: ${text} g`;
+      } catch (err) {
+        errorEl.textContent = `Error: ${err.message}`;
+      }
+    }
+  </script>
+  </head>
+  <body>
+    <h1>Mass Calculator</h1>
+    <p class="muted">Enter a dimension and calculate mass using the backend API.</p>
+    <div class="card">
+      <div class="row">
+        <div>
+          <label for="material">Material</label>
+          <select id="material">
+            <option value="aluminium">Aluminium</option>
+            <option value="iron">Iron</option>
+          </select>
+        </div>
+        <div>
+          <label for="shape">Shape</label>
+          <select id="shape">
+            <option value="sphere">Sphere</option>
+            <option value="cube">Cube</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="dimension">Dimension</label>
+      <input id="dimension" type="number" step="any" placeholder="e.g. 5.0" />
+      <p class="muted">For sphere: enter diameter (cm). For cube: enter side length (cm).</p>
+
+      <button onclick="calculateMass()">Calculate</button>
+      <div id="result" class="result"></div>
+      <div id="error" class="result" style="color:#b91c1c;"></div>
+    </div>
+  </body>
+  </html>
+
+

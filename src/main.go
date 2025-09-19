@@ -1,12 +1,15 @@
 package main
 
 import (
+	"embed"
 	"fmt"
-	"net/http"
-	"strconv"
-	"os"
-	"math"
+	"io/fs"
 	"log"
+	"math"
+	"net/http"
+	"os"
+	"path"
+	"strconv"
 )
 
 // Mass struct holds the density of a material.
@@ -16,13 +19,13 @@ type Mass struct {
 
 // MassVolume declares methods for density and volume calculations
 type MassVolume interface {
-	density() float64        
-	volume(dimension float64) float64 
+	density() float64
+	volume(dimension float64) float64
 }
 
 // Sphere represents a sphere made of a material.
 type Sphere struct {
-	Mass 
+	Mass
 }
 
 // density method returns the density of the sphere's material.
@@ -32,13 +35,13 @@ func (s Sphere) density() float64 {
 
 // volume method calculates the volume of the sphere based on its diameter.
 func (s Sphere) volume(dimension float64) float64 {
-	radius := dimension / 2.0 
-	return (4.0 / 3.0) * math.Pi * math.Pow(radius, 3) 
+	radius := dimension / 2.0
+	return (4.0 / 3.0) * math.Pi * math.Pow(radius, 3)
 }
 
 // Cube represents a cube made of a material.
 type Cube struct {
-	Mass 
+	Mass
 }
 
 // density method returns the density of the cube's material.
@@ -48,7 +51,7 @@ func (c Cube) density() float64 {
 
 // volume method calculates the volume of the cube based on its side length.
 func (c Cube) volume(dimension float64) float64 {
-	return math.Pow(dimension, 3) 
+	return math.Pow(dimension, 3)
 }
 
 // Handler function processes HTTP requests and calculates the weight based on dimension and material density.
@@ -57,7 +60,7 @@ func Handler(massVolume MassVolume) http.HandlerFunc {
 		log.Printf("Received request: %s", r.URL.String())
 		if dimension, err := strconv.ParseFloat(r.URL.Query().Get("dimension"), 64); err == nil {
 			weight := massVolume.density() * massVolume.volume(dimension)
-			w.Write([]byte(fmt.Sprintf("%.2f", math.Round(weight * 100) / 100)))
+			w.Write([]byte(fmt.Sprintf("%.2f", math.Round(weight*100)/100)))
 			return
 		}
 		w.WriteHeader(http.StatusBadRequest)
@@ -76,23 +79,56 @@ func readyz(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+//go:embed static
+var embeddedStaticFS embed.FS
+
+// serveIndex writes the embedded index.html at the root path.
+func serveIndex(w http.ResponseWriter, r *http.Request) {
+	subFS, err := fs.Sub(embeddedStaticFS, "static")
+	if err != nil {
+		http.Error(w, "Static content not available", http.StatusInternalServerError)
+		return
+	}
+	if path.Clean(r.URL.Path) != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := fs.ReadFile(subFS, "index.html")
+	if err != nil {
+		http.Error(w, "Index not found", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
 func main() {
 	// Get the port number from command-line arguments.
 	port, err := strconv.Atoi(os.Args[1])
 	if err != nil {
-		log.Fatalf("Error parsing port: %v", err) 
+		log.Fatalf("Error parsing port: %v", err)
 	}
 
 	// Initialize Sphere and Cube with their respective densities.
 	aluminiumSphere := Sphere{Mass{Density: 2.710}} // Density of aluminum is 2.710 g/cm^3
-	ironCube := Cube{Mass{Density: 7.874}}         // Density of iron is 7.874 g/cm^3
+	ironCube := Cube{Mass{Density: 7.874}}          // Density of iron is 7.874 g/cm^3
 
-	
 	// Set up HTTP handlers for calculating weights of the sphere and cube.
 	http.HandleFunc("/aluminium/sphere", Handler(aluminiumSphere))
 	http.HandleFunc("/iron/cube", Handler(ironCube))
 	http.HandleFunc("/healthz", healthz)
 	http.HandleFunc("/readyz", readyz)
+
+	// Serve embedded static assets under /static/
+	staticFS, fsErr := fs.Sub(embeddedStaticFS, "static")
+	if fsErr != nil {
+		log.Fatalf("failed to mount embedded static FS: %v", fsErr)
+	}
+	http.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
+
+	// Serve index at root
+	http.HandleFunc("/", serveIndex)
 
 	log.Printf("Starting server on port %d", port)
 	// Start the HTTP server on the specified port.
